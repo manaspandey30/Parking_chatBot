@@ -14,6 +14,7 @@ from src.database import (
     get_reservation_by_id,
     update_reservation_status,
 )
+from src.mcp_client import notify_reservation_approved
 
 
 # ---------------------------------------------------------------------------
@@ -63,7 +64,10 @@ def approve_reservation(reservation_id: int, notes: str = "") -> str:
     """
     success = update_reservation_status(reservation_id, "approved", notes)
     if success:
-        return f"Reservation #{reservation_id} has been **approved**. Notes: '{notes or 'none'}'"
+        record = get_reservation_by_id(reservation_id)
+        if record:
+            notify_reservation_approved(record)
+        return f"Reservation #{reservation_id} has been **approved** and recorded to file. Notes: '{notes or 'none'}'"
     return f"Could not find reservation #{reservation_id}."
 
 

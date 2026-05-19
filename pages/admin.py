@@ -14,6 +14,7 @@ from src.database import (
     get_pricing,
     get_availability,
 )
+from src.mcp_client import notify_reservation_approved
 
 # ---------------------------------------------------------------------------
 # Auth gate
@@ -197,7 +198,10 @@ with tab_pending:
                         update_reservation_status(
                             r["id"], "approved", "", st.session_state.admin_name
                         )
-                        st.toast(f"Reservation #{r['id']} approved!", icon="✅")
+                        record = get_reservation_by_id(r["id"])
+                        if record:
+                            notify_reservation_approved(record)
+                        st.toast(f"Reservation #{r['id']} approved & recorded!", icon="✅")
                         st.rerun()
                 with c3:
                     if st.button("❌ Reject", key=f"reject_{r['id']}"):

@@ -11,3 +11,4 @@ venv/
 .pytest_cache/
 .claude/
 .codemie/
+data/confirmed_reservations.txt
