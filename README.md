@@ -1,113 +1,254 @@
-# Parking Space Reservation Chatbot — Stage 1
+# Parking Space Reservation Chatbot
 
-A RAG-based chatbot that answers parking questions and collects reservation details.
+A RAG-based chatbot that answers parking questions and handles space reservations via a conversational interface.
+
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Architecture](#architecture)
+- [Tech Stack](#tech-stack)
+- [Setup](#setup)
+- [Usage](#usage)
+- [Screenshots](#screenshots)
+- [Testing](#testing)
+- [Evaluation](#evaluation)
+- [Guardrails](#guardrails)
+- [Project Structure](#project-structure)
+- [Roadmap](#roadmap)
+
+---
+
+## Overview
+
+Users can chat with the bot to:
+- Ask questions about parking hours, pricing, availability, location, and policies
+- Make a parking reservation through a guided conversation (slot filling)
+- Get redirected or blocked when asking off-topic or harmful questions
+
+Static knowledge (FAQs, rules, location info) lives in a ChromaDB vector store. Dynamic data (availability, pricing, hours) is stored in SQLite and queried directly.
+
+---
 
 ## Architecture
 
 ```
-User → Guardrails → Intent Classifier
-                        ├── Q&A → RAG (ChromaDB + Claude) → Response
-                        └── Reservation → Slot Filling → SQLite
+User Input
+    │
+    ▼
+Guardrails (injection check, topic filter, PII redaction)
+    │
+    ▼
+Intent Classifier
+    ├── Q&A ──────► RAG (ChromaDB + LLM) ──► Answer
+    └── Reservation ► Slot Filling ──────────► SQLite
 ```
 
-**Static data** (general info, FAQs, rules, location) → ChromaDB vector store  
-**Dynamic data** (availability, pricing, hours) → SQLite database
+---
 
 ## Tech Stack
 
 | Layer | Tool |
 |---|---|
-| LLM | Claude (claude-sonnet-4-6) via Anthropic SDK |
+| LLM | Groq (llama-3.3-70b-versatile) |
 | RAG | LangChain + ChromaDB |
-| Embeddings | sentence-transformers/all-MiniLM-L6-v2 |
-| Dynamic data | SQLite (built-in) |
+| Embeddings | all-MiniLM-L6-v2 (HuggingFace) |
+| Dynamic Data | SQLite |
 | UI | Streamlit |
 | Testing | pytest |
+
+---
 
 ## Setup
 
 ### 1. Clone and install
 
 ```bash
-git clone <your-repo-url>
-cd parking-chatbot
+git clone git@git.epam.com:manas_pandey/parking_chatbot.git
+cd parking_chatbot
 python -m venv .venv
-source .venv/bin/activate  # Windows: .venv\Scripts\activate
+.venv\Scripts\activate        # Windows
 pip install -r requirements.txt
-python -m spacy download en_core_web_sm
 ```
 
 ### 2. Configure environment
 
 ```bash
 cp .env.example .env
-# Edit .env and add your ANTHROPIC_API_KEY
+# Fill in your GROQ_API_KEY in .env
 ```
 
-### 3. Ingest static data into vector DB
+### 3. Ingest static data
 
 ```bash
 python -m src.ingest
 ```
 
-### 4. Run the chatbot
+### 4. Run the app
 
 ```bash
 streamlit run app.py
 ```
 
-## Project Structure
+Open **http://localhost:8501** in your browser.
 
-```
-parking-chatbot/
-├── app.py                   # Streamlit UI entry point
-├── data/
-│   ├── static/              # Parking info + FAQs (ingested into ChromaDB)
-│   └── dynamic/             # SQLite schema + DB (availability, pricing, hours)
-├── src/
-│   ├── config.py            # Environment config
-│   ├── ingest.py            # One-time data ingestion into ChromaDB
-│   ├── database.py          # SQLite CRUD for dynamic data
-│   ├── retriever.py         # Vector similarity search
-│   ├── chatbot.py           # Main RAG chatbot logic + intent routing
-│   ├── reservation.py       # Multi-turn slot filling for reservations
-│   ├── guardrails.py        # Safety filters (injection blocking, PII redaction)
-│   └── evaluator.py         # Recall@K, Precision@K, MRR, latency metrics
-├── tests/                   # pytest test suite (2+ tests per module)
-└── vectorstore/             # Persisted ChromaDB (auto-created, gitignored)
-```
+---
 
-## Running Tests
+## Usage
+
+Once the app is running, you can:
+
+- Ask **"What are the parking hours?"** → RAG answer from static docs
+- Ask **"How much does parking cost?"** → RAG answer with pricing details
+- Say **"I want to make a reservation"** → bot walks you through slot filling
+- Try an off-topic question → guardrail redirects you politely
+- Try a prompt injection → guardrail blocks it
+
+---
+
+## Screenshots
+
+### Chatbot UI
+
+<!-- Replace with actual screenshot -->
+![Chatbot UI](screenshots/basic_ui.png)
+
+---
+
+### User Booking Flow (Reservation Slot Filling)
+
+<!-- Screenshot showing the multi-turn reservation conversation -->
+![Booking Flow](screenshots/reservation_done.png)
+
+---
+
+### Guardrail — Off-Topic Block
+
+<!-- Screenshot showing chatbot rejecting an off-topic question -->
+![Guardrail Off-Topic](screenshots/guardrail_eg.png)
+
+---
+
+### Guardrail — Testing
+
+<!-- Screenshot showing chatbot blocking a prompt injection attempt -->
+![Guardrail Injection](screenshots/test_gaurdrail.png)
+
+---
+
+### Test Results — Full Suite
+
+<!-- Screenshot of pytest -v output showing all tests passing -->
+![All Tests](screenshots/all_test.png)
+
+---
+
+### Test Results — Database Tests
+
+<!-- Screenshot of pytest tests/test_database.py -v -->
+![Database Tests](screenshots/database_test.png)
+
+---
+
+### Test Results — Evaluator Tests
+
+<!-- Screenshot of pytest tests/test_evaluator.py -v -->
+![Evaluator Tests](screenshots/evaluator.png)
+
+---
+
+### RAG Evaluation Report
+
+<!-- Screenshot of python -m src.evaluator output showing Precision@K, Recall@K, MRR, latency -->
+![Evaluation Report](screenshots/rag_evaluation.png)
+
+---
+
+## Testing
+
+Run the full test suite:
 
 ```bash
-pytest tests/ -v
+python -m pytest tests/ -v
 ```
 
+Run a specific module:
+
+```bash
+python -m pytest tests/test_database.py -v
+python -m pytest tests/test_evaluator.py -v
+python -m pytest tests/test_guardrails.py -v
+python -m pytest tests/test_reservation.py -v
+```
+
+Tests cover: database CRUD, guardrail filters, reservation slot filling, RAG evaluation metrics.
+
+---
+
 ## Evaluation
+
+Run the RAG evaluation report:
 
 ```bash
 python -m src.evaluator
 ```
 
-Outputs a table with Precision@K, Recall@K, MRR, and latency per query.
+Metrics computed per query:
+
+| Metric | Description |
+|---|---|
+| **Precision@K** | Fraction of retrieved docs that are relevant |
+| **Recall@K** | Whether at least one relevant doc was retrieved |
+| **MRR** | Mean Reciprocal Rank — how early the first relevant doc appears |
+| **Latency (ms)** | Time taken to retrieve results |
+
+---
 
 ## Guardrails
 
-- **Input**: blocks prompt injection patterns, enforces message length limit
-- **Topic**: redirects off-topic questions politely
-- **Output**: redacts PII (emails, phone numbers, car plates) from LLM responses
+| Layer | What it does |
+|---|---|
+| **Input** | Blocks prompt injection patterns, enforces message length limit |
+| **Topic** | Detects and redirects off-topic questions |
+| **Output** | Redacts PII (emails, phone numbers, car plates) from responses |
 
-## Limitations (Stage 1)
+---
 
-- Availability data is seeded/static — Stage 3 will replace with live API
-- Reservations are stored locally — Stage 2 adds admin approval flow
-- No user authentication — handled in later stages
+## Project Structure
+
+```
+parking_chatbot/
+├── app.py                   # Streamlit UI entry point
+├── data/
+│   ├── static/              # Parking info + FAQs (ingested into ChromaDB)
+│   └── dynamic/             # SQLite schema
+├── src/
+│   ├── config.py            # Environment config
+│   ├── ingest.py            # One-time vector store ingestion
+│   ├── database.py          # SQLite CRUD (availability, pricing, hours, reservations)
+│   ├── retriever.py         # ChromaDB similarity search
+│   ├── chatbot.py           # Intent routing + RAG answer generation
+│   ├── reservation.py       # Multi-turn slot filling for reservations
+│   ├── guardrails.py        # Safety and topic filters
+│   └── evaluator.py         # Precision@K, Recall@K, MRR, latency
+├── tests/
+│   ├── test_database.py
+│   ├── test_evaluator.py
+│   ├── test_guardrails.py
+│   └── test_reservation.py
+├── vectorstore/             # Persisted ChromaDB (gitignored)
+├── .env.example
+└── requirements.txt
+```
+
+---
 
 ## Roadmap
 
-| Stage | Description |
-|---|---|
-| **1** | RAG chatbot (this stage) |
-| 2 | Human-in-the-loop admin approval |
-| 3 | FastAPI server for confirmed reservations |
-| 4 | LangGraph orchestration of all components |
+| Stage | Description | Status |
+|---|---|---|
+| 1 | RAG chatbot with guardrails and evaluations | Done |
+| 2 | Human-in-the-loop admin approval flow | Planned |
+| 3 | FastAPI backend for confirmed reservations | Planned |
+| 4 | LangGraph orchestration | Planned |

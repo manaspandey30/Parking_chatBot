@@ -14,9 +14,12 @@ def get_connection() -> sqlite3.Connection:
     return conn
 
 
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
 def init_db():
     conn = get_connection()
-    schema_path = os.path.join("data", "dynamic", "schema.sql")
+    schema_path = os.path.join(_PROJECT_ROOT, "data", "dynamic", "schema.sql")
     with open(schema_path, "r") as f:
         conn.executescript(f.read())
 
