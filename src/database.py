@@ -23,6 +23,13 @@ def init_db():
     with open(schema_path, "r") as f:
         conn.executescript(f.read())
 
+    # Ensure admin columns exist (handles DBs created before Stage 2)
+    existing_cols = [c[1] for c in conn.execute("PRAGMA table_info(reservations)").fetchall()]
+    if "admin_notes" not in existing_cols:
+        conn.execute("ALTER TABLE reservations ADD COLUMN admin_notes TEXT DEFAULT NULL")
+        conn.execute("ALTER TABLE reservations ADD COLUMN reviewed_by TEXT DEFAULT NULL")
+        conn.execute("ALTER TABLE reservations ADD COLUMN reviewed_at TIMESTAMP DEFAULT NULL")
+
     # Seed with initial data if tables are empty
     cur = conn.cursor()
     cur.execute("SELECT COUNT(*) FROM parking_availability")

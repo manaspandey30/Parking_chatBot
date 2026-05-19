@@ -1,6 +1,6 @@
 # Parking Space Reservation Chatbot
 
-A RAG-based chatbot that answers parking questions and handles space reservations via a conversational interface.
+An intelligent multi-agent parking management system combining RAG-based Q&A with human-in-the-loop reservation approval. Built with LangChain, Groq, ChromaDB, and Streamlit.
 
 ---
 
@@ -9,54 +9,112 @@ A RAG-based chatbot that answers parking questions and handles space reservation
 - [Overview](#overview)
 - [Architecture](#architecture)
 - [Tech Stack](#tech-stack)
+- [Key Features](#key-features)
 - [Setup](#setup)
 - [Usage](#usage)
 - [Screenshots](#screenshots)
 - [Testing](#testing)
 - [Evaluation](#evaluation)
-- [Guardrails](#guardrails)
 - [Project Structure](#project-structure)
-- [Roadmap](#roadmap)
 
 ---
 
 ## Overview
 
-Users can chat with the bot to:
-- Ask questions about parking hours, pricing, availability, location, and policies
-- Make a parking reservation through a guided conversation (slot filling)
-- Get redirected or blocked when asking off-topic or harmful questions
+This system consists of **two cooperating agents**:
 
-Static knowledge (FAQs, rules, location info) lives in a ChromaDB vector store. Dynamic data (availability, pricing, hours) is stored in SQLite and queried directly.
+| Agent | Role |
+|---|---|
+| **User Agent (Stage 1)** | RAG chatbot that answers parking questions and collects reservation details via slot-filling |
+| **Admin Agent (Stage 2)** | LangChain tool-calling agent that lets administrators approve/reject reservations via natural language or dashboard buttons |
+
+The two agents communicate through a shared SQLite database — the user agent writes pending reservations, and the admin agent reads, approves, or rejects them.
 
 ---
 
 ## Architecture
 
 ```
-User Input
-    │
-    ▼
-Guardrails (injection check, topic filter, PII redaction)
-    │
-    ▼
-Intent Classifier
-    ├── Q&A ──────► RAG (ChromaDB + LLM) ──► Answer
-    └── Reservation ► Slot Filling ──────────► SQLite
+┌─────────────────────────────────────────────────────────┐
+│                    STREAMLIT APP                         │
+│                                                         │
+│  ┌──────────────────┐       ┌────────────────────────┐  │
+│  │  User Chatbot    │       │  Admin Portal          │  │
+│  │  (pages/chatbot) │       │  (pages/admin)         │  │
+│  └────────┬─────────┘       └──────────┬─────────────┘  │
+│           │                            │                │
+└───────────┼────────────────────────────┼────────────────┘
+            │                            │
+   ┌────────▼─────────┐        ┌────────▼──────────┐
+   │  Stage 1 Agent   │        │  Stage 2 Agent    │
+   │  RAG + Slot Fill │        │  LangChain Tools  │
+   │                  │        │  (approve/reject) │
+   └────────┬─────────┘        └────────┬──────────┘
+            │                            │
+            │       ┌──────────┐         │
+            └──────►│  SQLite  │◄────────┘
+                    │  (shared │
+                    │   state) │
+                    └────┬─────┘
+                         │
+              ┌──────────┼──────────┐
+              │          │          │
+        reservations  pricing  availability
+        (pending →    (rates)   (spaces)
+         approved/
+         rejected)
+```
+
+**User flow:**
+```
+User Input → Guardrails → Intent Classifier
+                            ├── Q&A → RAG (ChromaDB + LLM) → Answer
+                            └── Reservation → Slot Filling → SQLite (status: pending)
+                                                                 │
+Admin Agent ← reads pending ─────────────────────────────────────┘
+           → approves/rejects → SQLite (status: approved/rejected)
 ```
 
 ---
 
 ## Tech Stack
 
-| Layer | Tool |
+| Layer | Technology |
 |---|---|
 | LLM | Groq (llama-3.3-70b-versatile) |
+| Agent Framework | LangChain 1.x (`create_agent` + tool calling) |
 | RAG | LangChain + ChromaDB |
 | Embeddings | all-MiniLM-L6-v2 (HuggingFace) |
-| Dynamic Data | SQLite |
-| UI | Streamlit |
-| Testing | pytest |
+| Database | SQLite |
+| UI | Streamlit (multipage navigation) |
+| Testing | pytest (61 tests) |
+
+---
+
+## Key Features
+
+### Stage 1 — User Chatbot
+- RAG-powered Q&A over parking info, FAQs, rules, and location data
+- Multi-turn slot-filling for reservations (name, surname, car, lot, start, end)
+- Input guardrails (prompt injection blocking, length limits)
+- Topic guardrails (off-topic redirect)
+- Output guardrails (PII redaction)
+- RAG evaluation with Precision@K, Recall@K, MRR, latency metrics
+
+### Stage 2 — Admin Agent (Human-in-the-Loop)
+- **LangChain tool-calling agent** with 4 bound tools:
+  - `list_pending_reservations` — show all pending requests
+  - `get_reservation_details` — view full details by ID
+  - `approve_reservation` — approve with optional notes
+  - `reject_reservation` — reject with reason
+- **Dashboard UI** with:
+  - Real-time stats (pending/approved/rejected/total/revenue)
+  - One-click Approve/Reject buttons
+  - Revenue breakdown per vehicle and per lot
+  - Lot occupancy overview with space type breakdown
+  - Pricing table
+- **Password-gated admin access**
+- **Shared SQLite state** — admin decisions are instantly reflected in the user-facing sidebar
 
 ---
 
@@ -76,10 +134,10 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-# Fill in your GROQ_API_KEY in .env
+# Fill in your GROQ_API_KEY and ADMIN_PASSWORD in .env
 ```
 
-### 3. Ingest static data
+### 3. Ingest static data into vector store
 
 ```bash
 python -m src.ingest
@@ -91,127 +149,140 @@ python -m src.ingest
 streamlit run app.py
 ```
 
-Open **http://localhost:8501** in your browser.
+Open **http://localhost:8501** — use the sidebar to switch between User Chatbot and Admin Portal.
 
 ---
 
 ## Usage
 
-Once the app is running, you can:
+### User Chatbot
+- Ask **"What are the parking hours?"** → RAG retrieves from static docs
+- Ask **"How much does EV charging cost?"** → RAG with pricing context
+- Say **"I want to reserve a spot"** → guided slot-filling conversation
+- After submission → status shows as `pending` in sidebar
 
-- Ask **"What are the parking hours?"** → RAG answer from static docs
-- Ask **"How much does parking cost?"** → RAG answer with pricing details
-- Say **"I want to make a reservation"** → bot walks you through slot filling
-- Try an off-topic question → guardrail redirects you politely
-- Try a prompt injection → guardrail blocks it
+### Admin Portal
+- Login with admin password (default: `admin123`)
+- **Dashboard view**: see pending count, revenue, occupancy at a glance
+- **One-click actions**: Approve or Reject any pending reservation
+- **Agent chat**: type natural language commands like:
+  - `"show pending"` → lists all pending reservations
+  - `"approve 3"` → approves reservation #3
+  - `"reject 2 reason: lot is full"` → rejects with reason
+  - `"details of 5"` → shows full reservation info
 
 ---
 
 ## Screenshots
 
-### Chatbot UI
+### User Chatbot — Main Interface
 
-<!-- Replace with actual screenshot -->
-![Chatbot UI](screenshots/basic_ui.png)
-
----
-
-### User Booking Flow (Reservation Slot Filling)
-
-<!-- Screenshot showing the multi-turn reservation conversation -->
-![Booking Flow](screenshots/reservation_done.png)
+![Chatbot UI](screenshots/interface.png)
 
 ---
 
-### Guardrail — Off-Topic Block
+### User Booking Flow — Slot Filling
 
-<!-- Screenshot showing chatbot rejecting an off-topic question -->
-![Guardrail Off-Topic](screenshots/guardrail_eg.png)
-
----
-
-### Guardrail — Testing
-
-<!-- Screenshot showing chatbot blocking a prompt injection attempt -->
-![Guardrail Injection](screenshots/test_gaurdrail.png)
+![Booking Flow](screenshots/user_details.png)
 
 ---
 
-### Test Results — Full Suite
+### Reservation Submitted — Pending Approval
 
-<!-- Screenshot of pytest -v output showing all tests passing -->
-![All Tests](screenshots/all_test.png)
-
----
-
-### Test Results — Database Tests
-
-<!-- Screenshot of pytest tests/test_database.py -v -->
-![Database Tests](screenshots/database_test.png)
+![Pending Reservation](screenshots/pending_req.png)
 
 ---
 
-### Test Results — Evaluator Tests
+### Admin Portal — Login
 
-<!-- Screenshot of pytest tests/test_evaluator.py -v -->
-![Evaluator Tests](screenshots/evaluator.png)
+![Admin Login](screenshots/admin_portal.png)
+
+---
+
+### Admin Portal — Dashboard Overview
+
+![Admin Dashboard](screenshots/overview.png)
+
+---
+
+### Admin Portal — Pending Requests with Approve/Reject
+
+![Admin Pending](screenshots/approved_req.png)
+
+---
+
+### Admin Portal — Revenue Breakdown
+
+![Admin Revenue](screenshots/revenue.png)
+
+---
+
+### Admin Portal — Lot Occupancy
+
+![Admin Occupancy](screenshots/lot_occupancy.png)
+
+---
+
+### Admin Portal — Agent Chat (LangChain)
+
+![Admin Agent Chat](screenshots/admin_agent_chat.png)
+
+---
+
+### Test Results — Full Suite (61 tests)
+
+![All Tests](screenshots/test.png)
 
 ---
 
 ### RAG Evaluation Report
 
-<!-- Screenshot of python -m src.evaluator output showing Precision@K, Recall@K, MRR, latency -->
-![Evaluation Report](screenshots/rag_evaluation.png)
+![Evaluation Report](screenshots/evaluator.png)
 
 ---
 
 ## Testing
 
-Run the full test suite:
+Run the full test suite (61 tests):
 
 ```bash
 python -m pytest tests/ -v
 ```
 
-Run a specific module:
+Run by module:
 
 ```bash
 python -m pytest tests/test_database.py -v
+python -m pytest tests/test_admin_agent.py -v
 python -m pytest tests/test_evaluator.py -v
 python -m pytest tests/test_guardrails.py -v
 python -m pytest tests/test_reservation.py -v
+python -m pytest tests/test_chatbot.py -v
 ```
 
-Tests cover: database CRUD, guardrail filters, reservation slot filling, RAG evaluation metrics.
+| Module | Tests | What's covered |
+|---|---|---|
+| `test_database.py` | 6 | Table creation, seeding, reservation CRUD |
+| `test_admin_agent.py` | 12 | Pending/approve/reject DB ops, agent mocking, chat history |
+| `test_evaluator.py` | 10 | Precision, Recall, MRR ranges + acceptable thresholds |
+| `test_guardrails.py` | 12 | Injection blocking, topic filter, PII redaction |
+| `test_reservation.py` | 11 | Slot validation, lot mapping, full flow completion |
+| `test_chatbot.py` | 6 | Intent routing, guardrail integration, RAG path |
 
 ---
 
 ## Evaluation
 
-Run the RAG evaluation report:
-
 ```bash
 python -m src.evaluator
 ```
 
-Metrics computed per query:
-
-| Metric | Description |
+| Metric | Score |
 |---|---|
-| **Precision@K** | Fraction of retrieved docs that are relevant |
-| **Recall@K** | Whether at least one relevant doc was retrieved |
-| **MRR** | Mean Reciprocal Rank — how early the first relevant doc appears |
-| **Latency (ms)** | Time taken to retrieve results |
-
----
-
-## Guardrails
-
-| Layer | What it does |
-|---|---|
-| **Input** | Blocks prompt injection patterns, enforces message length limit |
-| **Topic** | Detects and redirects off-topic questions |
-| **Output** | Redacts PII (emails, phone numbers, car plates) from responses |
+| **Precision@4** | 0.71 |
+| **Recall@4** | 1.00 |
+| **MRR** | 1.00 |
+| **Avg Latency** | ~7ms per query |
 
 ---
 
@@ -219,36 +290,57 @@ Metrics computed per query:
 
 ```
 parking_chatbot/
-├── app.py                   # Streamlit UI entry point
-├── data/
-│   ├── static/              # Parking info + FAQs (ingested into ChromaDB)
-│   └── dynamic/             # SQLite schema
+├── app.py                       # Navigation controller (multipage routing)
+├── pages/
+│   ├── chatbot.py               # User chatbot page (RAG + slot filling)
+│   └── admin.py                 # Admin portal (dashboard + LangChain agent)
 ├── src/
-│   ├── config.py            # Environment config
-│   ├── ingest.py            # One-time vector store ingestion
-│   ├── database.py          # SQLite CRUD (availability, pricing, hours, reservations)
-│   ├── retriever.py         # ChromaDB similarity search
-│   ├── chatbot.py           # Intent routing + RAG answer generation
-│   ├── reservation.py       # Multi-turn slot filling for reservations
-│   ├── guardrails.py        # Safety and topic filters
-│   └── evaluator.py         # Precision@K, Recall@K, MRR, latency
-├── tests/
-│   ├── test_database.py
-│   ├── test_evaluator.py
-│   ├── test_guardrails.py
-│   └── test_reservation.py
-├── vectorstore/             # Persisted ChromaDB (gitignored)
-├── .env.example
-└── requirements.txt
+│   ├── config.py                # Environment configuration
+│   ├── chatbot.py               # Intent routing + RAG answer generation
+│   ├── reservation.py           # Multi-turn slot filling state machine
+│   ├── admin_agent.py           # LangChain agent with 4 tools (Stage 2)
+│   ├── database.py              # SQLite CRUD (reservations, availability, pricing)
+│   ├── retriever.py             # ChromaDB similarity search
+│   ├── guardrails.py            # Input/output safety filters
+│   ├── evaluator.py             # RAG evaluation metrics
+│   └── ingest.py                # Vector store data ingestion
+├── data/
+│   ├── static/                  # Parking info + FAQs → ChromaDB
+│   └── dynamic/                 # SQLite schema + migrations
+├── tests/                       # 61 pytest tests (≥2 per module)
+├── vectorstore/                 # Persisted ChromaDB (gitignored)
+├── .env.example                 # Template environment variables
+└── requirements.txt             # Python dependencies
 ```
 
 ---
 
-## Roadmap
+## Agent Communication Flow
 
-| Stage | Description | Status |
+```
+1. User submits reservation via chatbot
+   └── save_reservation() → SQLite (status='pending')
+
+2. Admin opens portal → sees pending request in dashboard
+   └── Option A: clicks Approve/Reject button
+   └── Option B: types "approve 3" in agent chat
+
+3. Admin agent calls update_reservation_status()
+   └── SQLite (status='approved' or 'rejected', reviewed_by, reviewed_at)
+
+4. User sees updated status badge in chatbot sidebar (real-time)
+```
+
+---
+
+## Environment Variables
+
+| Variable | Description | Default |
 |---|---|---|
-| 1 | RAG chatbot with guardrails and evaluations | Done |
-| 2 | Human-in-the-loop admin approval flow | Planned |
-| 3 | FastAPI backend for confirmed reservations | Planned |
-| 4 | LangGraph orchestration | Planned |
+| `GROQ_API_KEY` | Groq API key for LLM | (required) |
+| `LLM_MODEL` | Model identifier | `llama-3.3-70b-versatile` |
+| `EMBEDDING_MODEL` | HuggingFace model for embeddings | `all-MiniLM-L6-v2` |
+| `CHROMA_PERSIST_DIR` | ChromaDB storage path | `vectorstore/chroma_db` |
+| `SQLITE_DB_PATH` | SQLite database path | `data/dynamic/parking.db` |
+| `TOP_K_RESULTS` | Number of RAG retrieval results | `4` |
+| `ADMIN_PASSWORD` | Admin portal login password | `admin123` |
