@@ -37,5 +37,8 @@ CREATE TABLE IF NOT EXISTS reservations (
     start_datetime TEXT NOT NULL,
     end_datetime TEXT NOT NULL,
     status TEXT DEFAULT 'pending',
+    admin_notes TEXT DEFAULT NULL,
+    reviewed_by TEXT DEFAULT NULL,
+    reviewed_at TIMESTAMP DEFAULT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );

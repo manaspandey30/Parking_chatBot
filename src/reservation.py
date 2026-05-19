@@ -83,13 +83,13 @@ def _finalize(session: ReservationSession) -> str:
     )
     lot_display = "Lot A (Main Entrance)" if s["lot_id"] == "lot_a" else "Lot B (East Wing)"
     return (
-        f"Your reservation has been submitted!\n\n"
+        f"Your reservation has been submitted and is **pending admin approval**.\n\n"
         f"**Reservation ID:** #{reservation_id}\n"
         f"**Name:** {s['name']} {s['surname']}\n"
         f"**Lot:** {lot_display}\n"
         f"**From:** {s['start_datetime']}\n"
         f"**To:** {s['end_datetime']}\n\n"
-        f"You will receive a confirmation once it is approved. "
+        f"An administrator will review your request shortly. "
         f"To cancel, contact us at least 2 hours before your start time."
     )
 

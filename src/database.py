@@ -97,6 +97,48 @@ def get_recent_reservations(limit: int = 8) -> list[dict]:
     return [dict(r) for r in rows]
 
 
+def get_pending_reservations() -> list[dict]:
+    conn = get_connection()
+    rows = conn.execute(
+        """SELECT id, name, surname, car_number, lot_id, space_type,
+                  start_datetime, end_datetime, status, created_at
+           FROM reservations WHERE status = 'pending' ORDER BY id ASC"""
+    ).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def get_reservation_by_id(reservation_id: int) -> dict | None:
+    conn = get_connection()
+    row = conn.execute(
+        """SELECT id, name, surname, car_number, lot_id, space_type,
+                  start_datetime, end_datetime, status, admin_notes,
+                  reviewed_by, reviewed_at, created_at
+           FROM reservations WHERE id = ?""",
+        (reservation_id,)
+    ).fetchone()
+    conn.close()
+    return dict(row) if row else None
+
+
+def update_reservation_status(
+    reservation_id: int, status: str,
+    admin_notes: str = "", reviewed_by: str = "admin"
+) -> bool:
+    conn = get_connection()
+    cur = conn.execute(
+        """UPDATE reservations
+           SET status = ?, admin_notes = ?, reviewed_by = ?,
+               reviewed_at = CURRENT_TIMESTAMP
+           WHERE id = ?""",
+        (status, admin_notes, reviewed_by, reservation_id)
+    )
+    conn.commit()
+    affected = cur.rowcount
+    conn.close()
+    return affected > 0
+
+
 def save_reservation(name: str, surname: str, car_number: str,
                      lot_id: str, start_dt: str, end_dt: str,
                      space_type: str = "standard") -> int:

@@ -399,7 +399,7 @@ def _process(user_input: str):
     # detect if a booking was just completed (reservation ID line in response)
     if "Reservation ID" in response or "reservation has been submitted" in response.lower():
         st.session_state.booking_count += 1
-        st.toast("✅ New booking confirmed!", icon="🎉")
+        st.toast("📋 Reservation submitted — pending admin approval", icon="⏳")
 
 if "pending_quick" in st.session_state:
     _process(st.session_state.pop("pending_quick"))
