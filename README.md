@@ -287,65 +287,60 @@ curl -H "X-API-Key: parking-mcp-secret-key" http://localhost:8001/reservations/c
 
 ### Reservation Submitted — Pending Approval
 
-![Pending](screenshots/pending_req.png)
+![Pending](screenshots/request_generated.png)
 
 ---
 
 ### Admin Portal — Dashboard with Stats
 
-![Dashboard](screenshots/overview.png)
+![Dashboard](screenshots/dashboard.png)
 
 ---
 
 ### Admin Portal — Approve/Reject Buttons
 
-![Approve](screenshots/admin_pending.png)
+![Approve](screenshots/pending_req.png)
 
----
-
-### Admin Portal — Agent Chat Approving
-
-![Agent Chat](screenshots/admin_agent_chat.png)
 
 ---
 
 ### MCP Server — Health Check
 
 <!-- Screenshot: browser showing http://localhost:8001/health JSON response -->
-![Health Check](screenshots/mcp_health.png)
+![Health Check](screenshots/health_server.png)
 
 ---
 
 ### MCP Server — Swagger Docs
 
 <!-- Screenshot: browser showing http://localhost:8001/docs -->
-![Swagger Docs](screenshots/mcp_swagger.png)
+![Swagger Docs](screenshots/parking_docs.png)
 
 ---
 
 ### Confirmed Reservations File Output
 
 <!-- Screenshot: terminal showing cat data/confirmed_reservations.txt -->
-![File Output](screenshots/confirmed_file.png)
+![File Output](screenshots/confirmation.png)
 
 ---
 
-### MCP Server — Unauthorized Request Blocked (403)
+### MCP Server — Server Testing
 
 <!-- Screenshot: curl without API key getting 403 -->
-![Auth Blocked](screenshots/mcp_auth_blocked.png)
+![Auth Blocked](screenshots/mcp_test_server.png)
 
 ---
 
 ### Full Test Suite — 74 Tests Passing
 
-![Tests](screenshots/test.png)
+![Tests](screenshots/all_tests.png)
 
 ---
 
 ### RAG Evaluation Report
 
-![Evaluation](screenshots/evaluator.png)
+![Evaluation](screenshots/evaluation_rag.png)
 
 ---
 
