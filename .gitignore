@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+vectorstore/chroma_db/
+data/dynamic/*.db
+pending_reservations/
+.venv/
+venv/
+*.egg-info/
+.pytest_cache/
+.claude/
+.codemie/

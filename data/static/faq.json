@@ -1,0 +1,52 @@
+{
+  "faqs": [
+    {
+      "question": "How do I make a parking reservation?",
+      "answer": "You can reserve a parking space through our chatbot by providing your name, surname, car plate number, and desired reservation period. You can also reserve via our website or mobile app."
+    },
+    {
+      "question": "What are the parking hours?",
+      "answer": "Lot A (Main Entrance) is open Monday to Friday 06:00–22:00 and Saturday to Sunday 08:00–20:00. Lot B (East Wing) is open Monday to Friday 07:00–21:00 and is closed on weekends."
+    },
+    {
+      "question": "What are the parking prices?",
+      "answer": "Standard hourly rate is $2.50/hour. Daily maximum cap is $15.00. Monthly subscription costs $120/month and includes 24/7 access. EV charging spots cost an additional $1.00/hour for electricity."
+    },
+    {
+      "question": "How many parking spaces are available?",
+      "answer": "Lot A has 60 spaces (50 standard, 6 handicapped, 4 EV charging). Lot B has 40 spaces (35 standard, 5 motorcycle). Total capacity is 100 spaces across both lots."
+    },
+    {
+      "question": "Is there covered parking?",
+      "answer": "Yes, Lot B has a covered section available exclusively for monthly subscribers."
+    },
+    {
+      "question": "Are there EV charging stations?",
+      "answer": "Yes, Lot A has 4 EV charging stations. These spots are reserved for electric vehicles only and include an additional $1.00/hour charging fee."
+    },
+    {
+      "question": "What payment methods are accepted?",
+      "answer": "We accept credit cards, debit cards, contactless payments, and our mobile app. Cash is not accepted."
+    },
+    {
+      "question": "Can I cancel my reservation?",
+      "answer": "Yes. You can cancel up to 2 hours before your reservation start time for a full refund. Cancellations within 2 hours or no-shows are non-refundable."
+    },
+    {
+      "question": "Is there security at the parking lot?",
+      "answer": "Yes, both lots have 24/7 CCTV surveillance. Lot A also has a security guard on duty during business hours."
+    },
+    {
+      "question": "Where is the parking lot located?",
+      "answer": "Lot A is at the north side of Building 1, 123 Main Street. Lot B is on the east side adjacent to Building 2. Both are accessible from Main Street."
+    },
+    {
+      "question": "What are the rules for parking?",
+      "answer": "Key rules: no overnight parking without a monthly permit, EV spots are for electric vehicles only, handicapped spots require a valid permit, and maximum stay is 8 hours for a day pass."
+    },
+    {
+      "question": "How do I get a monthly subscription?",
+      "answer": "Monthly subscriptions cost $120/month. You can sign up through our website or by contacting support at support@citypark.example.com."
+    }
+  ]
+}

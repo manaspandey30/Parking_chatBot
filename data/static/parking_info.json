@@ -1,0 +1,41 @@
+{
+  "parking_lots": [
+    {
+      "id": "lot_a",
+      "name": "Lot A - Main Entrance",
+      "location": "North side of Building 1, 123 Main Street",
+      "total_spaces": 60,
+      "available_types": ["standard", "handicapped", "EV charging"],
+      "description": "Primary parking lot with direct access to the main lobby. Well-lit and monitored 24/7 by CCTV.",
+      "features": ["CCTV surveillance", "barrier gate", "ticket machine", "EV charging stations"],
+      "rules": [
+        "No overnight parking without a monthly permit",
+        "EV charging spots reserved for electric vehicles only",
+        "Handicapped spots require a valid disability permit",
+        "Maximum stay 8 hours for standard day pass"
+      ]
+    },
+    {
+      "id": "lot_b",
+      "name": "Lot B - East Wing",
+      "location": "East side, adjacent to Building 2",
+      "total_spaces": 40,
+      "available_types": ["standard", "motorcycle"],
+      "description": "Secondary lot with easy access to the east wing offices. Covered parking available.",
+      "features": ["covered section", "motorcycle zone", "CCTV surveillance"],
+      "rules": [
+        "Covered spots available for monthly subscribers only",
+        "Motorcycle zone clearly marked, cars not permitted"
+      ]
+    }
+  ],
+  "general_info": {
+    "operator": "CityPark Solutions",
+    "contact_email": "support@citypark.example.com",
+    "contact_phone": "+1-800-PARK-NOW",
+    "website": "https://citypark.example.com",
+    "payment_methods": ["credit card", "debit card", "mobile app", "contactless"],
+    "reservation_policy": "Reservations must be made at least 1 hour in advance. Cancellations accepted up to 2 hours before the reserved time for a full refund.",
+    "refund_policy": "Full refund if cancelled 2+ hours before. No refund for no-shows."
+  }
+}
