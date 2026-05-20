@@ -244,7 +244,7 @@ Name Surname | Car Number | Start → End | Approved at <time> by <admin>
 
 ### Reservation Submitted
 
-![Pending](screenshots/request_generated.png)
+![Pending](screenshots/request_created.png)
 
 ---
 
@@ -256,19 +256,19 @@ Name Surname | Car Number | Start → End | Approved at <time> by <admin>
 
 ### Admin Approval
 
-![Approve](screenshots/pending_req.png)
+![Approve](screenshots/pending_reqs.png)
 
 ---
 
 ### MCP Server Health
 
-![Health](screenshots/health_server.png)
+![Health](screenshots/health_sys.png)
 
 ---
 
 ### MCP Swagger Docs
 
-![Docs](screenshots/parking_docs.png)
+![Docs](screenshots/swagger_docs.png)
 
 ---
 
@@ -281,19 +281,27 @@ Name Surname | Car Number | Start → End | Approved at <time> by <admin>
 ### LangGraph Workflow Test Results
 
 <!-- Screenshot: pytest tests/test_workflow.py -v showing all 11 tests passing -->
-![Workflow Tests](screenshots/workflow_tests.png)
+![Workflow Tests](screenshots/test_workflow.png)
 
 ---
 
+### MCP Test Results
+
+![Workflow Tests](screenshots/mcp_test_client.png)
+
+![Workflow Tests](screenshots/mcp_test_server.png)
+
+
+
 ### Full Test Suite — 85 Tests
 
-![All Tests](screenshots/all_tests.png)
+![All Tests](screenshots/all_test_cases.png)
 
 ---
 
 ### RAG Evaluation
 
-![Evaluation](screenshots/evaluation_rag.png)
+![Evaluation](screenshots/rag_evaluator.png)
 
 ---
 
