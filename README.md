@@ -1,6 +1,6 @@
 # Parking Space Reservation Chatbot — Multi-Agent System
 
-A production-ready, multi-agent parking management system with RAG-based Q&A, human-in-the-loop reservation approval, and a FastAPI MCP server for processing confirmed bookings. Built with LangChain, Groq, ChromaDB, FastAPI, and Streamlit.
+A production-ready, multi-agent parking management system orchestrated with **LangGraph**. Combines RAG-based Q&A, human-in-the-loop reservation approval, and a FastAPI MCP server — all unified in a single graph-based workflow. Built with LangChain, LangGraph, Groq, ChromaDB, FastAPI, and Streamlit.
 
 ---
 
@@ -8,12 +8,12 @@ A production-ready, multi-agent parking management system with RAG-based Q&A, hu
 
 - [Overview](#overview)
 - [System Architecture](#system-architecture)
+- [LangGraph Workflow](#langgraph-workflow)
 - [Tech Stack](#tech-stack)
 - [Key Features by Stage](#key-features-by-stage)
 - [Setup & Installation](#setup--installation)
 - [Running the System](#running-the-system)
 - [API Documentation](#api-documentation)
-- [Usage Guide](#usage-guide)
 - [Screenshots](#screenshots)
 - [Testing](#testing)
 - [Security](#security)
@@ -23,57 +23,96 @@ A production-ready, multi-agent parking management system with RAG-based Q&A, hu
 
 ## Overview
 
-This system consists of **three integrated components** working together:
+This system consists of **three integrated components** orchestrated by a **LangGraph state machine**:
 
 | Component | Role | Communication |
 |---|---|---|
 | **User Agent** | RAG chatbot — answers questions, collects reservations via slot-filling | Writes to SQLite |
 | **Admin Agent** | LangChain tool-calling agent — approves/rejects reservations | Reads/writes SQLite |
-| **MCP Server** | FastAPI microservice — writes confirmed reservations to persistent storage | Receives HTTP POST from Admin Agent |
+| **MCP Server** | FastAPI microservice — writes confirmed reservations to persistent storage | Receives HTTP POST |
 
-The agents communicate through a shared SQLite database and the MCP server, forming a complete reservation pipeline from user request to confirmed file record.
+**LangGraph** unifies the pipeline into a directed graph where each node represents a stage, with conditional routing that determines whether approved reservations flow to the MCP server or rejected ones terminate early.
 
 ---
 
 ## System Architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────────┐
-│                         STREAMLIT APP (:8501)                        │
-│                                                                     │
-│   ┌──────────────────────┐         ┌─────────────────────────────┐  │
-│   │   User Chatbot       │         │   Admin Portal              │  │
-│   │   (RAG + Slot Fill)  │         │   (Dashboard + Agent Chat)  │  │
-│   └──────────┬───────────┘         └──────────────┬──────────────┘  │
-│              │                                    │                  │
-└──────────────┼────────────────────────────────────┼──────────────────┘
-               │                                    │
-               │         ┌──────────────┐           │
-               └────────►│   SQLite DB  │◄──────────┘
-                         │  (shared)    │      │
-                         └──────────────┘      │ On approval:
-                                               │ POST /reservations/approve
-                                               ▼
-                         ┌──────────────────────────────────────┐
-                         │      FastAPI MCP Server (:8001)      │
-                         │                                      │
-                         │  Auth: X-API-Key header validation   │
-                         │  Input: Pydantic model validation    │
-                         │  Output: confirmed_reservations.txt  │
-                         └──────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│                         LANGGRAPH WORKFLOW                                │
+│                                                                          │
+│  ┌────────────────────┐     ┌────────────────────┐     ┌─────────────┐  │
+│  │  user_interaction  │     │   admin_review     │     │  record_    │  │
+│  │                    │     │                    │     │  confirm    │  │
+│  │  • Guardrails      │     │  • Approve/Reject  │     │             │  │
+│  │  • RAG Q&A         │     │  • Update SQLite   │────►│  POST to    │  │
+│  │  • Slot filling    │     │  • Human decision  │     │  MCP Server │  │
+│  └────────┬───────────┘     └──────────┬─────────┘     └──────┬──────┘  │
+│           │                            │                       │         │
+│           ▼                            │ if rejected           ▼         │
+│          END                           ▼                      END        │
+│                                       END                                │
+└──────────────────────────────────────────────────────────────────────────┘
+                    │                            │                │
+                    ▼                            ▼                ▼
+              ┌──────────┐              ┌──────────────┐  ┌────────────────┐
+              │  SQLite  │              │   SQLite     │  │ confirmed_     │
+              │ (pending)│              │  (approved/  │  │ reservations   │
+              └──────────┘              │   rejected)  │  │ .txt           │
+                                        └──────────────┘  └────────────────┘
 ```
 
-**End-to-end flow:**
+---
+
+## LangGraph Workflow
+
+The workflow is defined in `src/workflow.py` using LangGraph's `StateGraph`:
+
+### Nodes
+
+| Node | Function | What it does |
+|---|---|---|
+| `user_interaction` | `user_interaction_node()` | Guardrails → intent detection → RAG answer or slot filling |
+| `admin_review` | `admin_review_node()` | Takes admin decision, updates reservation status in DB |
+| `record_confirmation` | `record_confirmation_node()` | POSTs approved reservation to MCP server |
+
+### Conditional Routing
+
+```python
+def route_after_admin(state) -> "record_confirmation" | END:
+    if state["reservation_status"] == "approved":
+        return "record_confirmation"  # → write to file
+    return END  # rejected → stop here
 ```
-1. User → "I want to reserve a spot"
-2. Chatbot → collects name, surname, car, lot, start, end (slot filling)
-3. Chatbot → save_reservation() → SQLite (status: 'pending')
-4. Admin → opens portal, sees pending request
-5. Admin → clicks "Approve" OR types "approve 3" in agent chat
-6. System → update_reservation_status() → SQLite (status: 'approved')
-7. System → POST to MCP server with full reservation data
-8. MCP Server → validates → appends to confirmed_reservations.txt
-9. File entry: "Name | Car Number | Period | Approved at <time> by <admin>"
+
+### State Schema
+
+```python
+class WorkflowState(TypedDict):
+    user_message: str           # Input from user
+    response: str               # Output to display
+    reservation_id: int | None  # Which reservation is being processed
+    reservation_status: str     # "none" | "pending" | "approved" | "rejected"
+    admin_decision: str         # "approve" | "reject" | ""
+    admin_notes: str            # Notes from admin
+    admin_name: str             # Who approved/rejected
+    mcp_recorded: bool          # Whether MCP server recorded it
+    node_path: list[str]        # Audit trail of visited nodes
+```
+
+### Usage
+
+```python
+from src.workflow import run_user_query, run_admin_approval
+
+# User asks a question
+result = run_user_query("What are the parking hours?")
+print(result["response"])
+
+# Admin approves reservation #3
+result = run_admin_approval(3, "approve", admin_name="Manas", notes="Space B-12")
+print(result["mcp_recorded"])  # True if MCP server wrote the file
+print(result["node_path"])     # ["admin_review", "record_confirmation"]
 ```
 
 ---
@@ -82,6 +121,7 @@ The agents communicate through a shared SQLite database and the MCP server, form
 
 | Layer | Technology | Purpose |
 |---|---|---|
+| Orchestration | LangGraph | Graph-based workflow state machine |
 | LLM | Groq (llama-3.3-70b-versatile) | Natural language understanding |
 | Agent Framework | LangChain 1.x | Tool-calling admin agent |
 | RAG | LangChain + ChromaDB | Knowledge retrieval |
@@ -90,7 +130,7 @@ The agents communicate through a shared SQLite database and the MCP server, form
 | MCP Server | FastAPI + Uvicorn | Reservation processing microservice |
 | HTTP Client | httpx | Agent-to-server communication |
 | UI | Streamlit (multipage) | User and admin interfaces |
-| Testing | pytest (74 tests) | Full coverage |
+| Testing | pytest (85 tests) | Full integration coverage |
 
 ---
 
@@ -110,15 +150,19 @@ The agents communicate through a shared SQLite database and the MCP server, form
 - One-click Approve/Reject buttons
 - Natural language commands: "approve 3", "reject 2 reason: lot full"
 - Password-gated access
-- Real-time status sync between user and admin views
 
 ### Stage 3 — MCP Server (Confirmed Reservations)
-- FastAPI microservice with 3 endpoints
-- API key authentication on all write endpoints
-- Pydantic input validation (rejects malformed payloads)
+- FastAPI microservice with API key authentication
+- Pydantic input validation
 - Writes approved reservations to persistent text file
 - Graceful error handling — app continues if server is unreachable
-- Both approval paths (button + agent) trigger the server
+
+### Stage 4 — LangGraph Orchestration
+- Unified `StateGraph` workflow connecting all three stages
+- Conditional routing: approved → MCP recording, rejected → end
+- Full state tracking with `node_path` audit trail
+- Convenience runners: `run_user_query()`, `run_admin_approval()`
+- 11 integration tests covering the complete pipeline
 
 ---
 
@@ -133,7 +177,7 @@ The agents communicate through a shared SQLite database and the MCP server, form
 ```bash
 git clone git@git.epam.com:manas_pandey/parking_chatbot.git
 cd parking_chatbot
-git checkout stage-3
+git checkout stage-4
 python -m venv .venv
 .venv\Scripts\activate        # Windows
 pip install -r requirements.txt
@@ -143,20 +187,7 @@ pip install -r requirements.txt
 
 ```bash
 cp .env.example .env
-```
-
-Edit `.env` with your values:
-```
-GROQ_API_KEY=your_groq_api_key_here
-LLM_MODEL=llama-3.3-70b-versatile
-EMBEDDING_MODEL=all-MiniLM-L6-v2
-CHROMA_PERSIST_DIR=vectorstore/chroma_db
-SQLITE_DB_PATH=data/dynamic/parking.db
-TOP_K_RESULTS=4
-ADMIN_PASSWORD=admin123
-MCP_SERVER_URL=http://localhost:8001
-MCP_API_KEY=parking-mcp-secret-key
-CONFIRMED_RESERVATIONS_FILE=data/confirmed_reservations.txt
+# Fill in your GROQ_API_KEY, ADMIN_PASSWORD, MCP_API_KEY
 ```
 
 ### 3. Ingest static data
@@ -169,22 +200,18 @@ python -m src.ingest
 
 ## Running the System
 
-You need **two terminals** to run the complete system:
-
 ```bash
 # Terminal 1: Start the MCP Server
 uvicorn src.mcp_server:app --port 8001
-```
 
-```bash
 # Terminal 2: Start the Streamlit App
 streamlit run app.py
 ```
 
 Open:
 - **User Chatbot** → http://localhost:8501
-- **Admin Portal** → click "Admin Portal" in sidebar
-- **MCP Server Docs** → http://localhost:8001/docs (Swagger UI)
+- **Admin Portal** → sidebar → "Admin Portal"
+- **MCP Server Docs** → http://localhost:8001/docs
 - **Health Check** → http://localhost:8001/health
 
 ---
@@ -197,148 +224,74 @@ Open:
 |---|---|---|---|
 | `GET` | `/health` | None | Server health check |
 | `POST` | `/reservations/approve` | API Key | Write confirmed reservation to file |
-| `GET` | `/reservations/confirmed` | API Key | List all confirmed reservations |
-
-### POST /reservations/approve
-
-**Headers:**
-```
-X-API-Key: parking-mcp-secret-key
-Content-Type: application/json
-```
-
-**Request body:**
-```json
-{
-  "reservation_id": 1,
-  "name": "John",
-  "surname": "Doe",
-  "car_number": "ABC-123",
-  "lot_id": "lot_a",
-  "space_type": "standard",
-  "start_datetime": "2026-06-01 09:00",
-  "end_datetime": "2026-06-01 17:00",
-  "reviewed_by": "Admin",
-  "reviewed_at": "2026-06-01 08:50:00"
-}
-```
-
-**Response (200):**
-```json
-{
-  "status": "recorded",
-  "reservation_id": 1,
-  "entry": "John Doe | ABC-123 | 2026-06-01 09:00 → 2026-06-01 17:00 | Approved at 2026-06-01 08:50:00 by Admin"
-}
-```
-
-**Error responses:**
-- `403` — Invalid or missing API key
-- `422` — Validation error (missing/invalid fields)
+| `GET` | `/reservations/confirmed` | API Key | List all confirmed entries |
 
 ### Output File Format
 
-Each approved reservation is appended as one line to `data/confirmed_reservations.txt`:
-
 ```
-Name Surname | Car Number | Start DateTime → End DateTime | Approved at <timestamp> by <admin_name>
-```
-
-Example:
-```
-Asad Khan | OD90PL0002 | 2026-05-22 10:00 → 2026-05-22 11:00 | Approved at 2026-05-19 13:12:27 by Manas Pandey
-```
-
----
-
-## Usage Guide
-
-### Making a Reservation (User)
-1. Open http://localhost:8501
-2. Type "I want to reserve a spot"
-3. Follow the prompts: name → surname → car number → lot → start time → end time
-4. See confirmation with status "pending admin approval"
-
-### Approving Reservations (Admin)
-1. Click "Admin Portal" in sidebar
-2. Login (password: `admin123`)
-3. **Option A**: Click ✅ Approve button on any pending request
-4. **Option B**: Go to "Agent Chat" tab, type `"approve 3"`
-5. Reservation is written to the MCP server file
-
-### Checking Confirmed Reservations
-```bash
-# Via file
-cat data/confirmed_reservations.txt
-
-# Via API
-curl -H "X-API-Key: parking-mcp-secret-key" http://localhost:8001/reservations/confirmed
+Name Surname | Car Number | Start → End | Approved at <time> by <admin>
 ```
 
 ---
 
 ## Screenshots
 
-### User Chatbot — Main Interface
+### User Chatbot Interface
 
-![Chatbot UI](screenshots/interface.png)
+![Chatbot](screenshots/interface.png)
 
 ---
 
-### Reservation Submitted — Pending Approval
+### Reservation Submitted
 
 ![Pending](screenshots/request_generated.png)
 
 ---
 
-### Admin Portal — Dashboard with Stats
+### Admin Dashboard
 
 ![Dashboard](screenshots/dashboard.png)
 
 ---
 
-### Admin Portal — Approve/Reject Buttons
+### Admin Approval
 
 ![Approve](screenshots/pending_req.png)
 
+---
+
+### MCP Server Health
+
+![Health](screenshots/health_server.png)
 
 ---
 
-### MCP Server — Health Check
+### MCP Swagger Docs
 
-<!-- Screenshot: browser showing http://localhost:8001/health JSON response -->
-![Health Check](screenshots/health_server.png)
-
----
-
-### MCP Server — Swagger Docs
-
-<!-- Screenshot: browser showing http://localhost:8001/docs -->
-![Swagger Docs](screenshots/parking_docs.png)
+![Docs](screenshots/parking_docs.png)
 
 ---
 
-### Confirmed Reservations File Output
+### Confirmed Reservations File
 
-<!-- Screenshot: terminal showing cat data/confirmed_reservations.txt -->
-![File Output](screenshots/confirmation.png)
-
----
-
-### MCP Server — Server Testing
-
-<!-- Screenshot: curl without API key getting 403 -->
-![Auth Blocked](screenshots/mcp_test_server.png)
+![File](screenshots/confirmation.png)
 
 ---
 
-### Full Test Suite — 74 Tests Passing
+### LangGraph Workflow Test Results
 
-![Tests](screenshots/all_tests.png)
+<!-- Screenshot: pytest tests/test_workflow.py -v showing all 11 tests passing -->
+![Workflow Tests](screenshots/workflow_tests.png)
 
 ---
 
-### RAG Evaluation Report
+### Full Test Suite — 85 Tests
+
+![All Tests](screenshots/all_tests.png)
+
+---
+
+### RAG Evaluation
 
 ![Evaluation](screenshots/evaluation_rag.png)
 
@@ -346,35 +299,23 @@ curl -H "X-API-Key: parking-mcp-secret-key" http://localhost:8001/reservations/c
 
 ## Testing
 
-Run the full test suite (74 tests):
+Run the full test suite (85 tests):
 
 ```bash
 python -m pytest tests/ -v
 ```
 
-Run by module:
-
-```bash
-python -m pytest tests/test_mcp_server.py -v    # FastAPI server (8 tests)
-python -m pytest tests/test_mcp_client.py -v    # HTTP client (5 tests)
-python -m pytest tests/test_admin_agent.py -v   # Admin agent + DB (12 tests)
-python -m pytest tests/test_database.py -v      # Database CRUD (6 tests)
-python -m pytest tests/test_evaluator.py -v     # RAG metrics (10 tests)
-python -m pytest tests/test_guardrails.py -v    # Safety filters (12 tests)
-python -m pytest tests/test_reservation.py -v   # Slot filling (11 tests)
-python -m pytest tests/test_chatbot.py -v       # Intent routing (6 tests)
-```
-
 | Module | Tests | Coverage |
 |---|---|---|
-| `test_mcp_server.py` | 8 | Health, auth, validation, file write, format, GET confirmed |
-| `test_mcp_client.py` | 5 | Success, connection error, bad status, payload, headers |
-| `test_admin_agent.py` | 12 | Approve/reject DB ops, agent mocking, history |
-| `test_database.py` | 6 | Schema creation, seeding, CRUD |
-| `test_evaluator.py` | 10 | Precision, Recall, MRR, latency thresholds |
-| `test_guardrails.py` | 12 | Injection, topic, PII redaction |
-| `test_reservation.py` | 11 | Slot validation, mapping, full flow |
-| `test_chatbot.py` | 6 | Intent routing, guardrail integration |
+| `test_workflow.py` | 11 | LangGraph nodes, routing, full pipeline integration |
+| `test_mcp_server.py` | 8 | Health, auth, validation, file write, format |
+| `test_mcp_client.py` | 5 | Success, connection error, payload, headers |
+| `test_admin_agent.py` | 12 | Approve/reject DB ops, agent mocking |
+| `test_database.py` | 6 | Schema, seeding, CRUD |
+| `test_evaluator.py` | 10 | RAG metrics thresholds |
+| `test_guardrails.py` | 12 | Injection, topic, PII |
+| `test_reservation.py` | 11 | Slot validation, full flow |
+| `test_chatbot.py` | 6 | Intent routing, guardrails |
 
 ---
 
@@ -383,13 +324,11 @@ python -m pytest tests/test_chatbot.py -v       # Intent routing (6 tests)
 | Layer | Measure |
 |---|---|
 | MCP Server | API key authentication (`X-API-Key` header) |
-| MCP Server | Pydantic input validation — rejects malformed data |
-| MCP Server | No sensitive data in error responses |
+| MCP Server | Pydantic input validation |
 | Admin Portal | Password-gated access |
-| User Chatbot | Prompt injection detection (8 regex patterns) |
+| User Chatbot | Prompt injection detection |
 | User Chatbot | Message length limit (1000 chars) |
-| User Chatbot | PII redaction on LLM outputs |
-| File Storage | Append-only writes, configurable path |
+| User Chatbot | PII redaction on outputs |
 
 ---
 
@@ -400,9 +339,9 @@ parking_chatbot/
 ├── app.py                       # Streamlit navigation controller
 ├── pages/
 │   ├── chatbot.py               # User chatbot (RAG + slot filling)
-│   └── admin.py                 # Admin portal (dashboard + agent chat)
+│   └── admin.py                 # Admin portal (dashboard + agent)
 ├── src/
-│   ├── config.py                # Environment configuration
+│   ├── workflow.py              # LangGraph orchestration (Stage 4)
 │   ├── chatbot.py               # Intent routing + RAG generation
 │   ├── reservation.py           # Slot-filling state machine
 │   ├── admin_agent.py           # LangChain agent with 4 tools
@@ -410,17 +349,18 @@ parking_chatbot/
 │   ├── mcp_client.py            # HTTP client for MCP server
 │   ├── database.py              # SQLite CRUD layer
 │   ├── retriever.py             # ChromaDB vector search
-│   ├── guardrails.py            # Input/output safety filters
+│   ├── guardrails.py            # Safety filters
 │   ├── evaluator.py             # RAG evaluation metrics
-│   └── ingest.py                # Vector store ingestion
+│   ├── ingest.py                # Vector store ingestion
+│   └── config.py                # Environment configuration
 ├── data/
 │   ├── static/                  # Parking info + FAQs → ChromaDB
 │   ├── dynamic/                 # SQLite schema
-│   └── confirmed_reservations.txt  # MCP server output (gitignored)
-├── tests/                       # 74 pytest tests
-├── vectorstore/                 # ChromaDB persistence (gitignored)
-├── .env.example                 # Environment template
-└── requirements.txt             # Python dependencies
+│   └── confirmed_reservations.txt  # MCP server output
+├── tests/                       # 85 pytest tests
+├── vectorstore/                 # ChromaDB (gitignored)
+├── .env.example
+└── requirements.txt
 ```
 
 ---
@@ -429,13 +369,13 @@ parking_chatbot/
 
 | Variable | Description | Default |
 |---|---|---|
-| `GROQ_API_KEY` | Groq API key for LLM | (required) |
-| `LLM_MODEL` | LLM model identifier | `llama-3.3-70b-versatile` |
-| `EMBEDDING_MODEL` | HuggingFace embeddings model | `all-MiniLM-L6-v2` |
-| `CHROMA_PERSIST_DIR` | ChromaDB storage path | `vectorstore/chroma_db` |
-| `SQLITE_DB_PATH` | SQLite database path | `data/dynamic/parking.db` |
+| `GROQ_API_KEY` | Groq API key | (required) |
+| `LLM_MODEL` | LLM model | `llama-3.3-70b-versatile` |
+| `EMBEDDING_MODEL` | Embeddings model | `all-MiniLM-L6-v2` |
+| `CHROMA_PERSIST_DIR` | ChromaDB path | `vectorstore/chroma_db` |
+| `SQLITE_DB_PATH` | SQLite path | `data/dynamic/parking.db` |
 | `TOP_K_RESULTS` | RAG retrieval count | `4` |
 | `ADMIN_PASSWORD` | Admin portal password | `admin123` |
-| `MCP_SERVER_URL` | FastAPI MCP server URL | `http://localhost:8001` |
-| `MCP_API_KEY` | API key for MCP server auth | `parking-mcp-secret-key` |
-| `CONFIRMED_RESERVATIONS_FILE` | Output file for confirmed reservations | `data/confirmed_reservations.txt` |
+| `MCP_SERVER_URL` | MCP server URL | `http://localhost:8001` |
+| `MCP_API_KEY` | MCP server API key | `parking-mcp-secret-key` |
+| `CONFIRMED_RESERVATIONS_FILE` | Output file path | `data/confirmed_reservations.txt` |
